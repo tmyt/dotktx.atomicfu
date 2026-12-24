@@ -4,17 +4,17 @@ A port of [kotlinx-atomicfu](https://github.com/Kotlin/kotlinx-atomicfu)'s runti
 **DotKt Kotlin/CLR** toolchain, built as a real **Kotlin
 Multiplatform** library (`expect`/`actual`) via the **`DotKt.Sdk.Mpp`** SDK. Produces a single
 assembly: **`artifacts/bin/DotKtX.AtomicFU/Release/net10.0/DotKtX.AtomicFU.dll`** (dll only — no klib), packaged as the NuGet package
-**`DotKtX.AtomicFU` 0.9.22-beta2** (upstream 0.33.0). The current source uses DotKt SDK **0.9.42-beta2**;
+**`DotKtX.AtomicFU` 0.9.22-beta3** (upstream 0.33.0). The current source uses DotKt SDK **0.9.42-beta3**;
 the published `0.9.7` package was built with SDK `0.9.25`.
 
-For SDK 0.9.42-beta2, reference the package built from this source:
+For SDK 0.9.42-beta3, reference the package built from this source:
 
 ```xml
-<PackageReference Include="DotKtX.AtomicFU" Version="[0.9.22-beta2]" />
+<PackageReference Include="DotKtX.AtomicFU" Version="[0.9.22-beta3]" />
 ```
 
-The package requires exactly `DotKt.Stdlib` 0.9.42-beta2. Build consumers with the same SDK and toolchain.
-The full package version is `0.9.22-beta2+0.33.0`. NuGet uses `0.9.22-beta2` for restore and the package filename.
+The package requires exactly `DotKt.Stdlib` 0.9.42-beta3. Build consumers with the same SDK and toolchain.
+The full package version is `0.9.22-beta3+0.33.0`. NuGet uses `0.9.22-beta3` for restore and the package filename.
 
 ## Why a runtime port (no compiler plugin)
 
@@ -70,13 +70,13 @@ separates the renamed CLR assembly from the previous lowercase assembly in **0.9
 ## Build & verify
 
 Prereqs: .NET SDK 10, a JRE on PATH, and access to the DotKt NuGet feed for
-`DotKt.Sdk.Mpp`/`DotKt.Sdk`/`DotKt.Toolchain`/`DotKt.Stdlib` `0.9.42-beta2`.
+`DotKt.Sdk.Mpp`/`DotKt.Sdk`/`DotKt.Toolchain`/`DotKt.Stdlib` `0.9.42-beta3`.
 
 ```bash
 bash scripts/build.sh
 bash scripts/verify.sh
 bash scripts/pack.sh
-# Package: artifacts/packages/DotKtX.AtomicFU.0.9.22-beta2.nupkg
+# Package: artifacts/packages/DotKtX.AtomicFU.0.9.22-beta3.nupkg
 ```
 
 `verify.sh` runs three asserted gates: **atomics + locks**, **parking + SynchronousMutex** (including
