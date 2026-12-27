@@ -17,7 +17,7 @@ run_case() {
     cat "$log"
     return 1
   fi
-  dotnet run --project "$project" --configuration Release --no-build --no-restore >"$actual"
+  dotnet run --project "$project" --configuration Release --no-build --no-restore -p:UseAppHost=false >"$actual"
   diff -u "$REPO/tests/$name/expected.txt" "$actual"
   echo "PASS $name"
 }
