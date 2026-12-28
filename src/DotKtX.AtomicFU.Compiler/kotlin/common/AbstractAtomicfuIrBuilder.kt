@@ -11,6 +11,7 @@ package dotktx.atomicfu.compiler.common
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
 import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.IrValueDeclaration
 import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.expressions.IrCall
 import org.jetbrains.kotlin.ir.expressions.IrExpression
@@ -28,9 +29,13 @@ internal abstract class AbstractAtomicfuIrBuilder(
 ) : IrBuilderWithScope(pluginContext, Scope(symbol), UNDEFINED_OFFSET, UNDEFINED_OFFSET) {
     private val irBuiltIns = pluginContext.irBuiltIns
 
+    abstract fun readReference(access: AtomicAccess): IrExpression
+
+    abstract fun checkElement(owner: IrValueDeclaration?, index: IrValueDeclaration): IrExpression
+
     abstract fun invokeFunctionOnAtomicHandler(
         receiver: AtomicAccess,
-        functionName: String,
+        operation: AtomicOperation,
         valueArguments: List<IrExpression?>
     ): IrExpression
 
@@ -49,29 +54,35 @@ internal abstract class AbstractAtomicfuIrBuilder(
             +irWhile().apply {
                 condition = irTrue()
                 body = irBlock {
-                    val cur = irTemporary(invokeFunctionOnAtomicHandler(receiver(), "get", emptyList()))
+                    val cur = irTemporary(invokeFunctionOnAtomicHandler(receiver(), AtomicOperation.READ, emptyList()))
                     +invokeAction(action, irGet(cur))
                 }
             }
         }
 
-    fun generateUpdateBody(receiver: () -> AtomicAccess, action: IrValueParameter, functionName: String) =
+    fun generateUpdateBody(receiver: () -> AtomicAccess, action: IrValueParameter, operation: AtomicOperation) =
         irBlockBody {
             +irWhile().apply {
                 condition = irTrue()
                 body = irBlock {
-                    val cur = irTemporary(invokeFunctionOnAtomicHandler(receiver(), "get", emptyList()))
+                    // A CLR generic T can be a value type. Retain the object returned
+                    // by the load for identity CAS, even if the action unboxes it.
+                    val snapshot = if (handler.kind == AtomicKind.REF) irTemporary(readReference(receiver())) else null
+                    val cur = irTemporary(
+                        if (snapshot != null) irImplicitCast(irGet(snapshot), handler.valueType)
+                        else invokeFunctionOnAtomicHandler(receiver(), AtomicOperation.READ, emptyList())
+                    )
                     val upd = irTemporary(invokeAction(action, irGet(cur)))
                     +irIfThen(
                         type = irBuiltIns.unitType,
                         condition = invokeFunctionOnAtomicHandler(
-                            receiver(), "compareAndSet", listOf(irGet(cur), irGet(upd))
+                            receiver(), AtomicOperation.CAS, listOf(irGet(snapshot ?: cur), irGet(upd))
                         ),
-                        thenPart = when (functionName) {
-                            "update" -> irReturnUnit()
-                            "getAndUpdate" -> irReturn(irGet(cur))
-                            "updateAndGet" -> irReturn(irGet(upd))
-                            else -> error("Unsupported atomicfu inline loop function name: $functionName")
+                        thenPart = when (operation) {
+                            AtomicOperation.UPDATE -> irReturnUnit()
+                            AtomicOperation.GET_UPDATE -> irReturn(irGet(cur))
+                            AtomicOperation.UPDATE_GET -> irReturn(irGet(upd))
+                            else -> error("Unsupported atomicfu inline loop function name: $operation")
                         }
                     )
                 }

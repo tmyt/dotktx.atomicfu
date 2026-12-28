@@ -15,6 +15,8 @@ import org.jetbrains.kotlin.ir.IrStatement
 import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.builders.declarations.buildReceiverParameter
+import org.jetbrains.kotlin.ir.builders.irBlock
+import org.jetbrains.kotlin.ir.builders.irTemporary
 import org.jetbrains.kotlin.ir.builders.irImplicitCast
 import org.jetbrains.kotlin.ir.builders.irCall
 import org.jetbrains.kotlin.ir.builders.irGet
@@ -39,22 +41,19 @@ private val AtomicHandler.helperOrigin: IrDeclarationOrigin
 // Adapted from backend/common/AbstractAtomicfuTransformer. Transform only
 // properties approved by the backend, preserving other AtomicFU runtime uses.
 internal abstract class AbstractAtomicfuTransformer(protected val pluginContext: IrPluginContext) {
-    companion object {
-        val ATOMICFU_LOOP_FUNCTIONS = setOf("loop", "update", "getAndUpdate", "updateAndGet")
-    }
-
     private val atomicfuPropertyToAtomicHandler = mutableMapOf<IrSimpleFunctionSymbol, AtomicHandler>()
     private val receivers = mutableMapOf<IrValueSymbol, AtomicHandler>()
     private val indices = mutableMapOf<IrValueSymbol, IrValueParameter>()
     private val extensions = mutableMapOf<Pair<AtomicHandler, IrSimpleFunction>, IrSimpleFunction>()
-    private val helpers = mutableMapOf<Pair<AtomicHandler, Name>, IrSimpleFunction>()
+    private val checks = mutableMapOf<AtomicHandler, IrSimpleFunction>()
+    private val helpers = mutableMapOf<Pair<AtomicHandler, AtomicOperation>, IrSimpleFunction>()
 
     protected abstract fun createAtomicHandler(handler: AtomicHandler)
     protected abstract fun createBuilder(symbol: IrSymbol, handler: AtomicHandler): AbstractAtomicfuIrBuilder
 
     fun transform(moduleFragment: IrModuleFragment, handlers: Collection<AtomicHandler>) {
         for (handler in handlers) {
-            if (!handler.property.isDelegated) atomicfuPropertyToAtomicHandler[handler.property.getter!!.symbol] = handler
+            for (getter in handler.getters) atomicfuPropertyToAtomicHandler[getter] = handler
             createAtomicHandler(handler)
             for (delegate in handler.delegates) transformDelegatedAtomic(handler, delegate)
         }
@@ -65,6 +64,7 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
             }
         }
         moduleFragment.transformChildrenVoid(AtomicFunctionCallTransformer())
+        for ((handler, check) in checks) handler.container.declarations.add(check)
         for ((key, helper) in helpers) key.first.container.declarations.add(helper)
     }
 
@@ -83,9 +83,9 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
                 val owner = if (handler.field.isStatic) null else irGet(accessor.dispatchReceiverParameter!!)
                 val access = AtomicAccess(owner)
                 if (accessor == property.getter) {
-                    +irReturn(builder.invokeFunctionOnAtomicHandler(access, "get", emptyList()))
+                    +irReturn(builder.invokeFunctionOnAtomicHandler(access, AtomicOperation.READ, emptyList()))
                 } else {
-                    +builder.invokeFunctionOnAtomicHandler(access, "<set-value>", listOf(irGet(accessor.parameters.last())))
+                    +builder.invokeFunctionOnAtomicHandler(access, AtomicOperation.WRITE, listOf(irGet(accessor.parameters.last())))
                 }
             }
         }
@@ -142,6 +142,13 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
             return super.visitContainerExpression(expression)
         }
 
+        override fun visitClassNew(declaration: IrClass): IrStatement {
+            declaration.declarations.removeAll {
+                it is IrProperty && it.isFakeOverride && it.getter?.symbol in atomicfuPropertyToAtomicHandler
+            }
+            return super.visitClassNew(declaration)
+        }
+
         override fun visitPropertyNew(declaration: IrProperty): IrStatement {
             val handler = atomicfuPropertyToAtomicHandler[declaration.getter?.symbol]
                 ?: return super.visitPropertyNew(declaration)
@@ -151,7 +158,7 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
 
         // FIR may save the receiver first when a call reorders named arguments.
         override fun visitVariable(declaration: IrVariable): IrStatement {
-            val read = declaration.initializer as? IrCall
+            val read = declaration.savedAtomicReceiver()
             val handler = atomicfuPropertyToAtomicHandler[read?.symbol]
             if (handler != null) {
                 declaration.initializer = read!!.dispatchReceiver
@@ -169,16 +176,16 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
             val receiver = expression.arguments.getOrNull(receiverIndex)?.atomicReceiver()
             val array = (receiver as? IrCall)?.dispatchReceiver as? IrCall
             val element = atomicfuPropertyToAtomicHandler[array?.symbol]?.takeIf {
-                it.isArray && receiver is IrCall && receiver.symbol.owner.name.asString() == "get"
+                it.isArray && receiver is IrCall && it.operations[receiver.symbol] == AtomicOperation.ELEMENT
             }
             val handler = element ?: when (receiver) {
                 is IrCall -> atomicfuPropertyToAtomicHandler[receiver.symbol]
                 is IrGetValue -> receivers[receiver.symbol]
                 else -> null
             } ?: return expression
-            val functionName = operation.name.asString()
+            val op = handler.operations[expression.symbol]
             // Leave array.get(index) intact until the outer operation is visited.
-            if (handler.isArray && element == null && receiver is IrCall && functionName == "get") return expression
+            if (op == AtomicOperation.ELEMENT) return expression
             val builder = createBuilder(currentScope!!.scope.scopeOwnerSymbol, handler).apply {
                 startOffset = expression.startOffset
                 endOffset = expression.endOffset
@@ -191,25 +198,58 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
                 )
                 else -> AtomicAccess((receiver as IrCall).dispatchReceiver)
             }
-            val crossFile = currentFile != handler.field.file
+            val needsAccessor = currentFile != handler.field.file || handler.getters.size > 1
             val extension = extensions[handler to operation]
             val target = extension ?: when {
-                functionName in ATOMICFU_LOOP_FUNCTIONS -> getOrBuildAtomicfuLoop(handler, operation)
-                crossFile -> getOrBuildAccessor(handler, operation)
+                op == null -> return expression
+                op.isLoop -> getOrBuildAtomicfuLoop(handler, op)
+                needsAccessor -> getOrBuildAccessor(handler, operation, op)
                 else -> null
             }
-            if (target != null) {
-                if (crossFile) target.visibility = DescriptorVisibilities.INTERNAL
-                return builder.irCall(target).apply {
-                    type = expression.type
-                    arguments.assignFrom(specialize(expression.arguments, receiverIndex, access.owner, access.index,
-                        operation.dispatchReceiverParameter == null))
-                    if (extension != null) typeArguments.assignFrom(expression.typeArguments)
+            fun invoke(location: AtomicAccess): IrExpression {
+                if (target != null) {
+                    if (needsAccessor) target.visibility = DescriptorVisibilities.INTERNAL
+                    return builder.irCall(target).apply {
+                        type = expression.type
+                        arguments.assignFrom(specialize(expression.arguments, receiverIndex, location.owner, location.index,
+                            operation.dispatchReceiverParameter == null))
+                        if (extension != null) typeArguments.assignFrom(expression.typeArguments)
+                    }
                 }
+                val result = builder.invokeFunctionOnAtomicHandler(location, op!!, expression.arguments.drop(1))
+                return if (handler.kind == AtomicKind.REF && (op == AtomicOperation.READ || op == AtomicOperation.EXCHANGE) &&
+                    result.type != expression.type) builder.irImplicitCast(result, expression.type) else result
             }
-            return builder.invokeFunctionOnAtomicHandler(access, functionName, expression.arguments.drop(1)).apply {
-                if (handler.kind == AtomicKind.REF && functionName in setOf("<get-value>", "getAndSet") &&
-                    type != expression.type) return builder.irImplicitCast(this, expression.type)
+            // Array.get is part of evaluating the receiver, even if an inline
+            // extension never uses it. Check the element before any arguments.
+            if (element == null || (target == null && expression.arguments.size == 1)) return invoke(access)
+            return builder.irBlock(resultType = expression.type) {
+                val owner = access.owner?.let { irTemporary(it) }
+                val index = irTemporary(access.index!!)
+                if (needsAccessor) {
+                    +irCall(getOrBuildElementCheck(handler)).apply {
+                        arguments.assignFrom(listOfNotNull(owner?.let { irGet(it) }, irGet(index)))
+                    }
+                } else {
+                    +builder.checkElement(owner, index)
+                }
+                +invoke(AtomicAccess(owner?.let { irGet(it) }, irGet(index)))
+            }
+        }
+    }
+
+    private fun getOrBuildElementCheck(handler: AtomicHandler) = checks.getOrPut(handler) {
+        pluginContext.irFactory.buildFun {
+            name = Name.identifier("atomicfu\$check\$${handler.field.name}")
+            visibility = DescriptorVisibilities.INTERNAL
+            origin = handler.helperOrigin
+            returnType = pluginContext.irBuiltIns.unitType
+        }.apply {
+            val receiver = addOwner(handler)
+            val index = addValueParameter("index", pluginContext.irBuiltIns.intType)
+            val builder = createBuilder(symbol, handler)
+            body = builder.irBlockBody {
+                +builder.checkElement(receiver, index)
             }
         }
     }
@@ -225,23 +265,22 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
 
     // IR forbids direct references to a backing field in another file. Keep
     // the by-ref intrinsic in the declaring type, never pass storage by value.
-    private fun getOrBuildAccessor(handler: AtomicHandler, operation: IrSimpleFunction): IrSimpleFunction =
-        helpers.getOrPut(handler to operation.name) {
-            val op = operation.name.asString()
+    private fun getOrBuildAccessor(handler: AtomicHandler, operation: IrSimpleFunction, op: AtomicOperation): IrSimpleFunction =
+        helpers.getOrPut(handler to op) {
             val suffix = when (op) {
-                "<get-value>" -> "read"
-                "<set-value>" -> "write"
-                "<get-size>" -> "size"
-                else -> op
+                AtomicOperation.READ -> "read"
+                AtomicOperation.WRITE -> "write"
+                AtomicOperation.SIZE -> "size"
+                else -> op.apiName
             }
             pluginContext.irFactory.buildFun {
                 name = Name.identifier("atomicfu\$$suffix\$${handler.field.name}")
                 visibility = DescriptorVisibilities.INTERNAL
                 origin = handler.helperOrigin
-                returnType = if (op == "<get-value>" || op == "getAndSet") handler.valueType else operation.returnType
+                returnType = if (op == AtomicOperation.READ || op == AtomicOperation.EXCHANGE) handler.valueType else operation.returnType
             }.apply {
                 val receiver = addOwner(handler)
-                val index = if (handler.isArray && op != "<get-size>") {
+                val index = if (handler.isArray && op != AtomicOperation.SIZE) {
                     addValueParameter("index\$atomicfu", pluginContext.irBuiltIns.intType)
                 } else null
                 val values = operation.parameters.drop(1).mapIndexed { i, _ ->
@@ -257,9 +296,9 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
 
     // JVM/Native pass an updater or property getter. Specialize each inline
     // helper to the actual field, keeping the original receiver and action.
-    private fun getOrBuildAtomicfuLoop(handler: AtomicHandler, operation: IrSimpleFunction): IrSimpleFunction =
-        helpers.getOrPut(handler to operation.name) {
-            val functionName = operation.name.asString()
+    private fun getOrBuildAtomicfuLoop(handler: AtomicHandler, op: AtomicOperation): IrSimpleFunction =
+        helpers.getOrPut(handler to op) {
+            val functionName = op.apiName
             val builtIns = pluginContext.irBuiltIns
             val valueType = handler.valueType
             pluginContext.irFactory.buildFun {
@@ -267,22 +306,22 @@ internal abstract class AbstractAtomicfuTransformer(protected val pluginContext:
                 isInline = true
                 visibility = DescriptorVisibilities.PRIVATE
                 origin = handler.helperOrigin
-                returnType = when (functionName) {
-                    "loop" -> builtIns.nothingType
-                    "update" -> builtIns.unitType
+                returnType = when (op) {
+                    AtomicOperation.LOOP -> builtIns.nothingType
+                    AtomicOperation.UPDATE -> builtIns.unitType
                     else -> valueType
                 }
             }.apply {
                 val receiver = addOwner(handler)
                 val index = if (handler.isArray) addValueParameter("index\$atomicfu", builtIns.intType) else null
-                val resultType = if (functionName == "loop") builtIns.unitType else valueType
+                val resultType = if (op == AtomicOperation.LOOP) builtIns.unitType else valueType
                 val action = addValueParameter("action", builtIns.functionN(1).symbol.typeWith(valueType, resultType))
                 val builder = createBuilder(symbol, handler)
                 fun access() = AtomicAccess(receiver?.let { builder.irGet(it) }, index?.let { builder.irGet(it) })
-                body = if (functionName == "loop") {
+                body = if (op == AtomicOperation.LOOP) {
                     builder.generateLoopBody(::access, action)
                 } else {
-                    builder.generateUpdateBody(::access, action, functionName)
+                    builder.generateUpdateBody(::access, action, op)
                 }
             }
         }

@@ -48,7 +48,7 @@ check_references() {
     sed -n "/^\\.class .* kotlinx.coroutines.$name\`/,/^} .*end of class kotlinx.coroutines.$name\`/p" \
         "$results/coroutines.il" > "$il"
     grep -Fq ".field private $field" "$il"
-    for op in 'Volatile::Read<object>(!!0&)' 'Volatile::Write<object>(!!0&, !!0)' \
+    for op in 'Volatile::Read<object>(!!0&)' \
               'Interlocked::Exchange(object&, object)' 'Interlocked::CompareExchange(object&, object, object)'; do
         grep -Fq "System.Threading.$op" "$il"
     done
@@ -56,4 +56,9 @@ check_references() {
 }
 check_references internal.WorkaroundAtomicReference 'object ref'
 check_references channels.ChannelSegment 'object[] data'
+grep -Fq 'Volatile::Write<object>(!!0&, !!0)' "$results/ChannelSegment.il"
+if grep -Fq 'Volatile::Write<object>' "$results/WorkaroundAtomicReference.il"; then
+    echo "Unexpected release-only write in the regular reference setter" >&2
+    exit 1
+fi
 echo "PASS coroutines"

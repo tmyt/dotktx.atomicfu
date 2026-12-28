@@ -139,7 +139,16 @@ class Fallback {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
+    check(GenericBox("old").cycle("new") == "new")
+    // The unlowered runtime loses boxed value identity for unconstrained T.
+    if (args.firstOrNull() == "direct") check(GenericBox(1200).cycle(1300) == 1300)
+    Derived().run()
+    Reordered().run()
+    kotlinx.atomicfu.checkOverload()
+    ArrayEvaluation().run()
+    checkSuspension()
+    StoreBuffering().run(100000)
     val counter = Counter(2)
     counter.run()
     counter.contend()

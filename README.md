@@ -69,17 +69,20 @@ In the counter above, the plugin stores `count` as an `int64` field.
 `next()` uses `Interlocked.Add`. The `updateAndGet` call in `add` reads
 the current value and retries `Interlocked.CompareExchange` on contention.
 
-| Kotlin type | CLR storage | Read and write | Atomic updates |
+| Kotlin type | CLR storage | Read and `lazySet` | Atomic updates |
 |---|---|---|---|
 | `AtomicInt` | `int32` | `Volatile.Read/Write` | `Interlocked.Add`, `Exchange`, `CompareExchange` |
 | `AtomicLong` | `int64` | `Volatile.Read/Write` | `Interlocked.Add`, `Exchange`, `CompareExchange` |
 | `AtomicBoolean` | `int32` (0 or 1) | `Volatile.Read/Write` | `Interlocked.Exchange`, `CompareExchange` |
 | `AtomicRef<T>` | `object` | `Volatile.Read<object>`, `Volatile.Write<object>` | `Interlocked.Exchange`, `CompareExchange` using reference identity |
 
-Both `value` assignment and `lazySet` use a volatile write. The four atomic
-array types use arrays of the corresponding CLR storage type. Operations
-take the address of an element. For references the plugin generates
-module-local `@ClrIntrinsic` bindings that DotKt replaces with CLR calls.
+Regular `value` assignments use `Interlocked.Exchange` so a subsequent load
+cannot move ahead of the store. Only `lazySet` uses `Volatile.Write`.
+The same rules apply to array elements and delegated properties. The plugin
+checks array bounds before evaluating call arguments and takes the element
+address after the arguments have finished, including any suspending calls.
+For references the plugin generates module-local `@ClrIntrinsic` bindings
+that DotKt replaces with CLR calls.
 
 ### Which properties can be lowered?
 
@@ -121,6 +124,12 @@ runtime representation. Annotations on the property, getter or field also
 prevent lowering. Reference atomics with a concrete primitive or value
 class type retain their wrappers to preserve identity semantics.
 
+When an unconstrained `T` in `AtomicRef<T>` is a CLR value type, converting
+the loaded object to `T` and back can lose reference identity. Lowered
+`update`, `getAndUpdate` and `updateAndGet` keep the original object for
+the comparison. The runtime alone can still retry indefinitely in this
+case. Use the primitive atomic types for numeric counters.
+
 DotKt 0.9.44 has limitations for companion extensions on
 [.NET 8](https://github.com/tmyt/dotkt/issues/2941) and
 [delegated companion extension properties](https://github.com/tmyt/dotkt/issues/2942).
@@ -136,22 +145,25 @@ Each row compares the runtime alone with the compiler package enabled.
 
 | Operation | Off | On | On / off |
 |---|---:|---:|---:|
-| `AtomicInt.incrementAndGet` | 62.69 | 78.28 | 1.25× |
-| `AtomicLong.getAndAdd(1)` | 57.11 | 79.06 | 1.38× |
-| `AtomicInt.update` | 14.45 | 43.33 | 3.00× |
-| `AtomicIntArray[3].getAndIncrement` | 56.96 | 80.09 | 1.41× |
-| `AtomicBoolean.getAndSet` | 9.19 | 71.96 | 7.83× |
-| `AtomicRef.value` read | 265.36 | 4,482.71 | 16.89× |
-| `AtomicRef` CAS toggle | 3.56 | 19.88 | 5.58× |
-| `Channel(64)` transfer | 0.463 | 0.844 | 1.82× |
-| `StateFlow<Int>.value` read | 47.23 | 45.86 | 0.97× |
-| `StateFlow<Int>` CAS increment | 1.077 | 1.266 | 1.18× |
+| `AtomicInt.incrementAndGet` | 63.82 | 74.97 | 1.17× |
+| `AtomicLong.getAndAdd(1)` | 58.09 | 77.74 | 1.34× |
+| `AtomicInt.update` | 15.60 | 37.13 | 2.38× |
+| `AtomicIntArray[3].getAndIncrement` | 56.06 | 76.62 | 1.37× |
+| `AtomicBoolean.getAndSet` | 9.43 | 71.24 | 7.56× |
+| `AtomicRef.value` read | 384.57 | 4,745.03 | 12.34× |
+| `AtomicRef.value` write | 9.79 | 64.51 | 6.59× |
+| `AtomicRef` CAS toggle | 3.73 | 16.72 | 4.49× |
+| `Channel(64)` transfer | 0.534 | 0.889 | 1.67× |
+| `StateFlow<Int>.value` read | 65.19 | 77.22 | 1.18× |
+| `StateFlow<Int>` CAS increment | 1.518 | 1.445 | 0.95× |
 
 The atomic workloads share one location and use 16 samples per mode.
 The last three rows use 32 samples per mode and the same caller with two
 builds of DotKtX.Coroutines (`7383978`). A transfer includes a send and a
 receive. CAS rates count successful updates, including time spent retrying.
-Results depend on scheduling and contention.
+For the StateFlow CAS workload, median process-wide allocation per successful
+update was 207 bytes with the plugin off and 247 bytes with it on. Results
+depend on scheduling and contention.
 
 ## Build and test
 

@@ -42,7 +42,7 @@ for mode in none direct indirect; do
         options+=(-p:DotKtAtomicFuDiagnostics=false)
     fi
     dotnet build "$project" "${options[@]}" --no-restore -c Release -v:q
-    timeout 30s "${DOTKT_TEST_DOTNET:-dotnet}" "$dll" > "$logs/$mode.txt"
+    timeout 30s "${DOTKT_TEST_DOTNET:-dotnet}" "$dll" "$mode" > "$logs/$mode.txt"
     grep -Fxq OK "$logs/$mode.txt"
     ilspycmd --disable-updatecheck -il "$dll" > "$logs/$mode.il"
     counter="$logs/$mode.counter.il"
@@ -57,6 +57,28 @@ for mode in none direct indirect; do
            -e '/^\.class .* Delayed$/,/^} .*end of class Delayed$/p' \
            -e '/^\.class .* Traced$/,/^} .*end of class Traced$/p' "$logs/$mode.il" > "$storage"
     if [[ $mode == direct ]]; then
+        # Exercise the actual lowered operations, including the cases where a
+        # wrapper would also make the runtime assertions pass.
+        require_il 'Base::atomicfu$incrementAndGet$state()' "$logs/$mode.il"
+        require_il "AtomicInt '<sharedState>" "$logs/$mode.il"
+        require_il '.field private static int32 overloaded' "$logs/$mode.il"
+        require_il '.field private int32[] cells' "$logs/$mode.il"
+        require_il '.field private static object[] suspendedRefs' "$logs/$mode.il"
+        require_il '.field private object cell' "$logs/$mode.il"
+        sed -n '/^\.class .* Reordered$/,/end of class Reordered$/p' "$logs/$mode.il" > "$logs/reordered.il"
+        require_il 'Interlocked::CompareExchange(object&' "$logs/reordered.il"
+        stores="$logs/stores.il"
+        sed -n -e '/^\.class .* StoreBuffering$/,/end of class StoreBuffering$/p' \
+               -e '/^\.class .* ArrayEvaluation$/,/end of class ArrayEvaluation$/p' \
+               -e '/^\.class .* SemanticsKt$/,/end of class SemanticsKt$/p' \
+               -e '/^\.class .* Delegates$/,/end of class Delegates$/p' "$logs/$mode.il" > "$stores"
+        for type in int32 int64 object; do
+            require_il "Interlocked::Exchange($type&" "$stores"
+        done
+        if grep -Fq 'Volatile::Write' "$stores"; then
+            echo "Regular scalar, array and delegated stores must use Exchange" >&2
+            exit 1
+        fi
         require_il 'ldflda int32 Counter::count' "$counter"
         require_il 'ldflda int64 Counter::total' "$counter"
         for type in int32 int64; do

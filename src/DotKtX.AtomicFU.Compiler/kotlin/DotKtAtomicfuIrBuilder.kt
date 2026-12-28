@@ -10,6 +10,7 @@ package dotktx.atomicfu.compiler
 
 import dotktx.atomicfu.compiler.common.*
 import org.jetbrains.kotlin.ir.builders.*
+import org.jetbrains.kotlin.ir.declarations.IrValueDeclaration
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.types.*
@@ -110,51 +111,85 @@ internal class DotKtAtomicfuIrBuilder(
         return irCallOp(minus, storageType, left, right)
     }
 
-    private fun IrStatementsBuilder<*>.save(access: AtomicAccess): () -> AtomicAccess {
-        val owner = access.owner?.let { irTemporary(it) }
-        val index = access.index?.let { irTemporary(it) }
-        return { AtomicAccess(owner?.let { irGet(it) }, index?.let { irGet(it) }) }
+    override fun readReference(access: AtomicAccess) = intrinsic("volatileRead", access)
+
+    private fun size(owner: IrExpression?) = irCall(field.type.classOrNull!!.getPropertyGetter("size")!!).apply {
+        arguments[0] = irGetField(owner, field)
+    }
+
+    // Keep the original CLR bounds exception without a speculative non-atomic
+    // load (or a projected-array read) on the successful path. The backing
+    // array is final, so its address can be recomputed after argument evaluation.
+    override fun checkElement(owner: IrValueDeclaration?, index: IrValueDeclaration): IrExpression {
+        fun ownerValue() = owner?.let { irGet(it) }
+        val negative = irCallOp(builtIns.lessFunByOperandType.getValue(builtIns.intClass),
+            builtIns.booleanType, irGet(index), irInt(0))
+        val pastEnd = irCallOp(builtIns.greaterOrEqualFunByOperandType.getValue(builtIns.intClass),
+            builtIns.booleanType, irGet(index), size(ownerValue()))
+        return irIfThen(builtIns.unitType, irIfThenElse(builtIns.booleanType, negative, irTrue(), pastEnd),
+            irBlock(resultType = builtIns.unitType) {
+                +location(AtomicAccess(ownerValue(), irGet(index)))
+                +irUnit()
+            })
     }
 
     override fun invokeFunctionOnAtomicHandler(
         receiver: AtomicAccess,
-        functionName: String,
+        operation: AtomicOperation,
         valueArguments: List<IrExpression?>
     ): IrExpression {
-        fun argument() = valueArguments.first()!!
+        if (valueArguments.isEmpty()) return emit(receiver, operation, emptyList())
+        val result = when (operation) {
+            AtomicOperation.WRITE, AtomicOperation.LAZY_SET, AtomicOperation.PLUS, AtomicOperation.MINUS -> builtIns.unitType
+            AtomicOperation.CAS -> builtIns.booleanType
+            else -> handler.valueType
+        }
+        // Evaluate Kotlin arguments in source order before materializing any
+        // managed address. Only ordinary values may survive a suspension.
+        return irBlock(resultType = result) {
+            val owner = receiver.owner?.let { irTemporary(it) }
+            val index = receiver.index?.let { irTemporary(it) }
+            val values = valueArguments.map { irGet(irTemporary(it!!)) }
+            +emit(AtomicAccess(owner?.let { irGet(it) }, index?.let { irGet(it) }), operation, values)
+        }
+    }
+
+    private fun emit(receiver: AtomicAccess, operation: AtomicOperation, values: List<IrExpression>): IrExpression {
+        fun argument() = values.first()
         val reference = handler.kind == AtomicKind.REF
-        return when (functionName) {
-            "<get-size>" -> irCall(field.type.classOrNull!!.getPropertyGetter("size")!!).apply {
-                arguments[0] = irGetField(receiver.owner, field)
+        return when (operation) {
+            AtomicOperation.SIZE -> size(receiver.owner)
+            AtomicOperation.READ -> decode(intrinsic("volatileRead", receiver))
+            // A release-only write is insufficient for a regular store followed by a load.
+            AtomicOperation.WRITE -> irBlock(resultType = builtIns.unitType) {
+                +intrinsic("interlockedExchange", receiver, encode(argument()))
+                +irUnit()
             }
-            "get", "<get-value>" -> decode(intrinsic("volatileRead", receiver))
-            "<set-value>", "lazySet" -> intrinsic("volatileWrite", receiver, encode(argument()))
-            "getAndSet" -> decode(intrinsic("interlockedExchange", receiver, encode(argument())))
-            "compareAndSet" -> irBlock(resultType = builtIns.booleanType) {
+            AtomicOperation.LAZY_SET -> intrinsic("volatileWrite", receiver, encode(argument()))
+            AtomicOperation.EXCHANGE -> decode(intrinsic("interlockedExchange", receiver, encode(argument())))
+            AtomicOperation.CAS -> irBlock(resultType = builtIns.booleanType) {
                 // CompareExchange takes update before expected. Evaluate each source argument once.
-                val saved = save(receiver)
                 val expected = irTemporary(encode(argument()))
-                val old = intrinsic("interlockedCompareExchange", saved(), encode(valueArguments[1]!!), irGet(expected))
+                val old = intrinsic("interlockedCompareExchange", receiver, encode(values[1]), irGet(expected))
                 +(if (reference) irEqeqeq(old, irGet(expected)) else irEquals(old, irGet(expected)))
             }
-            "incrementAndGet" -> intrinsic("interlockedAdd", receiver, literal(1))
-            "decrementAndGet" -> intrinsic("interlockedAdd", receiver, literal(-1))
-            "addAndGet" -> intrinsic("interlockedAdd", receiver, argument())
-            "getAndIncrement", "getAndDecrement", "getAndAdd" -> irBlock(resultType = storageType) {
-                val saved = save(receiver)
-                val delta = irTemporary(when (functionName) {
-                    "getAndIncrement" -> literal(1)
-                    "getAndDecrement" -> literal(-1)
+            AtomicOperation.INCREMENT -> intrinsic("interlockedAdd", receiver, literal(1))
+            AtomicOperation.DECREMENT -> intrinsic("interlockedAdd", receiver, literal(-1))
+            AtomicOperation.ADD -> intrinsic("interlockedAdd", receiver, argument())
+            AtomicOperation.GET_INCREMENT, AtomicOperation.GET_DECREMENT, AtomicOperation.GET_ADD -> irBlock(resultType = storageType) {
+                val delta = irTemporary(when (operation) {
+                    AtomicOperation.GET_INCREMENT -> literal(1)
+                    AtomicOperation.GET_DECREMENT -> literal(-1)
                     else -> argument()
                 })
-                +subtract(intrinsic("interlockedAdd", saved(), irGet(delta)), irGet(delta))
+                +subtract(intrinsic("interlockedAdd", receiver, irGet(delta)), irGet(delta))
             }
-            "plusAssign", "minusAssign" -> irBlock(resultType = builtIns.unitType) {
-                val delta = if (functionName == "plusAssign") argument() else subtract(literal(0), argument())
+            AtomicOperation.PLUS, AtomicOperation.MINUS -> irBlock(resultType = builtIns.unitType) {
+                val delta = if (operation == AtomicOperation.PLUS) argument() else subtract(literal(0), argument())
                 +intrinsic("interlockedAdd", receiver, delta)
                 +irUnit()
             }
-            else -> error("Unexpected AtomicFU operation: $functionName")
+            else -> error("Unexpected AtomicFU operation: $operation")
         }
     }
 }
