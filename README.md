@@ -4,18 +4,18 @@ A port of [kotlinx-atomicfu](https://github.com/Kotlin/kotlinx-atomicfu)'s runti
 **DotKt Kotlin/CLR** toolchain, built as a real **Kotlin
 Multiplatform** library (`expect`/`actual`) via the **`DotKt.Sdk.Mpp`** SDK. Produces a single
 assembly: **`artifacts/bin/DotKtX.AtomicFU/Release/net8.0/DotKtX.AtomicFU.dll`** (dll only — no klib), packaged as the NuGet package
-**`DotKtX.AtomicFU` 0.9.24-rc1** (upstream 0.33.0). The current source uses DotKt SDK **0.9.44-rc1**;
+**`DotKtX.AtomicFU` 0.9.24-rc2** (upstream 0.33.0). The current source uses DotKt SDK **0.9.44-rc2**;
 the published `0.9.7` package was built with SDK `0.9.25`.
 
-For SDK 0.9.44-rc1, reference the package built from this source:
+For SDK 0.9.44-rc2, reference the package built from this source:
 
 ```xml
-<PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24-rc1]" />
+<PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24-rc2]" />
 ```
 
-The package requires exactly `DotKt.Stdlib` 0.9.44-rc1. Build consumers with the same SDK and toolchain.
+The package requires exactly `DotKt.Stdlib` 0.9.44-rc2. Build consumers with the same SDK and toolchain.
 The library targets `net8.0` and runs on .NET 8 or newer.
-The full package version is `0.9.24-rc1+0.33.0`. NuGet uses `0.9.24-rc1` for restore and the package filename.
+The full package version is `0.9.24-rc2+0.33.0`. NuGet uses `0.9.24-rc2` for restore and the package filename.
 
 ## Why a runtime port (no compiler plugin)
 
@@ -72,13 +72,13 @@ separates the renamed CLR assembly from the previous lowercase assembly in **0.9
 
 Build with .NET SDK 10 or later, the .NET 10 runtime required by DotKt, and Java 21 or later.
 The verification projects run on .NET 8. The DotKt NuGet feed supplies
-`DotKt.Sdk.Mpp`/`DotKt.Sdk`/`DotKt.Toolchain`/`DotKt.Stdlib` `0.9.44-rc1`.
+`DotKt.Sdk.Mpp`/`DotKt.Sdk`/`DotKt.Toolchain`/`DotKt.Stdlib` `0.9.44-rc2`.
 
 ```bash
 bash scripts/build.sh
 bash scripts/verify.sh
 bash scripts/pack.sh
-# Package: artifacts/packages/DotKtX.AtomicFU.0.9.24-rc1.nupkg
+# Package: artifacts/packages/DotKtX.AtomicFU.0.9.24-rc2.nupkg
 ```
 
 `verify.sh` runs three asserted gates: **atomics + locks**, **parking + SynchronousMutex** (including
