@@ -34,6 +34,119 @@ and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 `clrMain` into a single `DotKtX.AtomicFU.dll`. The package version is
 `0.9.24+0.33.0`. NuGet uses `0.9.24` for restore.
 
+## Opt in to the experimental compiler plugin
+
+`DotKtX.AtomicFU.Compiler` rewrites eligible atomic operations in the project
+being compiled. It uses the AtomicFU front-end checks from Kotlin 2.5.0 and
+adapts the JVM and Native IR transformations to CLR fields and array elements.
+
+Build the packages with `bash scripts/pack.sh` and add `artifacts/packages/`
+as a local NuGet source. Keep the runtime reference and add the compiler
+package directly to each `.ktproj` where you want lowering.
+
+```xml
+<ItemGroup>
+  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
+  <PackageReference Include="DotKtX.AtomicFU.Compiler"
+                    Version="[0.9.24-experimental.5]" PrivateAssets="all" />
+</ItemGroup>
+```
+
+The build loads the plugin JAR into `kotc` only for a direct reference.
+A transitive dependency leaves the plugin disabled. A consuming application
+cannot rewrite an already compiled library. Enable the plugin when building
+the library itself. To disable it, remove the compiler reference and rebuild.
+
+### CLR lowering
+
+In the counter above, the plugin stores `count` as an `int64` field.
+`next()` uses `Interlocked.Add`. The `updateAndGet` call in `add` reads
+the current value and retries `Interlocked.CompareExchange` on contention.
+
+| Kotlin type | CLR storage | Read and write | Atomic updates |
+|---|---|---|---|
+| `AtomicInt` | `int32` | `Volatile.Read/Write` | `Interlocked.Add`, `Exchange`, `CompareExchange` |
+| `AtomicLong` | `int64` | `Volatile.Read/Write` | `Interlocked.Add`, `Exchange`, `CompareExchange` |
+| `AtomicBoolean` | `int32` (0 or 1) | `Volatile.Read/Write` | `Interlocked.Exchange`, `CompareExchange` |
+| `AtomicRef<T>` | `object` | `Volatile.Read<object>`, `Volatile.Write<object>` | `Interlocked.Exchange`, `CompareExchange` using reference identity |
+
+Both `value` assignment and `lazySet` use a volatile write. The four atomic
+array types use arrays of the corresponding CLR storage type. Operations
+take the address of an element. For references the plugin generates
+module-local `@ClrIntrinsic` bindings that DotKt replaces with CLR calls.
+
+### Which properties can be lowered?
+
+- Prefer a private or internal final `val` with a default getter, initialized
+  by an AtomicFU factory at the declaration or in an `init` block. Keep
+  atomics out of the public API, including `@PublishedApi` declarations.
+  The plugin supports top-level properties, objects, properties of
+  module-local classes and private fields in `companion { ... }` blocks.
+  Files in the same compilation can share an internal atomic.
+- Use the atomic directly, including `array[index].value`, `compareAndSet`
+  and the inline helpers `loop`, `update`, `getAndUpdate` and `updateAndGet`.
+  Delegation with `by atomic(...)` or a stable atomic backing property in
+  the same owner also supports lowering.
+- A user-defined extension on a non-null atomic receiver can be specialized
+  when it is private or internal, inline, non-suspending and declared in the
+  same compilation. Define it at the top level or in the class that owns the
+  atomic. This also applies to inline extension accessors. The plugin checks
+  nested calls for unsupported uses of the receiver.
+- Keep trace arguments free of side effects. Lowering can remove standalone
+  `TraceBase.invoke` and `append` calls, including argument evaluation.
+
+### Diagnostics and limitations
+
+The AtomicFU FIR checks run by default. They reject uses such as exposing
+an atomic in a public API, assigning a wrapper to a local variable or
+declaring a non-inline atomic extension. To migrate existing code, you can
+disable these checks while keeping IR lowering enabled.
+
+```xml
+<PropertyGroup>
+  <DotKtAtomicFuDiagnostics>false</DotKtAtomicFuDiagnostics>
+</PropertyGroup>
+```
+
+For code accepted by the front end, the plugin checks all uses before
+changing a field. If the wrapper or an array element escapes, or an
+operation requires an unsupported extension, the entire field keeps its
+runtime representation. Annotations on the property, getter or field also
+prevent lowering. Reference atomics with a concrete primitive or value
+class type retain their wrappers to preserve identity semantics.
+
+DotKt 0.9.44 has limitations for companion extensions on
+[.NET 8](https://github.com/tmyt/dotkt/issues/2941) and
+[delegated companion extension properties](https://github.com/tmyt/dotkt/issues/2942).
+Access to internal atomics across [friend assemblies](https://github.com/tmyt/dotkt/issues/2943)
+is unsupported. Keep those operations in the declaring module.
+
+### Performance with and without lowering
+
+Median throughput in millions of operations per second across eight workers.
+Both configurations used the same runtime, Release builds, .NET 8.0.34 and
+DotKt 0.9.44 on a Ryzen 9 5900X under WSL2 x64. Tiered compilation was off.
+Each row compares the runtime alone with the compiler package enabled.
+
+| Operation | Off | On | On / off |
+|---|---:|---:|---:|
+| `AtomicInt.incrementAndGet` | 62.69 | 78.28 | 1.25× |
+| `AtomicLong.getAndAdd(1)` | 57.11 | 79.06 | 1.38× |
+| `AtomicInt.update` | 14.45 | 43.33 | 3.00× |
+| `AtomicIntArray[3].getAndIncrement` | 56.96 | 80.09 | 1.41× |
+| `AtomicBoolean.getAndSet` | 9.19 | 71.96 | 7.83× |
+| `AtomicRef.value` read | 265.36 | 4,482.71 | 16.89× |
+| `AtomicRef` CAS toggle | 3.56 | 19.88 | 5.58× |
+| `Channel(64)` transfer | 0.463 | 0.844 | 1.82× |
+| `StateFlow<Int>.value` read | 47.23 | 45.86 | 0.97× |
+| `StateFlow<Int>` CAS increment | 1.077 | 1.266 | 1.18× |
+
+The atomic workloads share one location and use 16 samples per mode.
+The last three rows use 32 samples per mode and the same caller with two
+builds of DotKtX.Coroutines (`7383978`). A transfer includes a send and a
+receive. CAS rates count successful updates, including time spent retrying.
+Results depend on scheduling and contention.
+
 ## Build and test
 
 Use .NET SDK 10 or later, the .NET 10 runtime for DotKt, the .NET 8 runtime
@@ -46,4 +159,11 @@ bash scripts/pack.sh
 ```
 
 `verify.sh` checks atomics, locks, parking and a separate Kotlin consumer.
-`pack.sh` writes the runtime package to `artifacts/packages/`.
+`pack.sh` writes both NuGet packages to `artifacts/packages/`.
+
+- `bash scripts/verify-compiler.sh` checks package activation, diagnostics,
+  runtime fallback and generated IL. It requires `ilspycmd` and `timeout`.
+- `bash scripts/verify-coroutines.sh` builds a temporary copy of
+  `../dotktx.coroutines`. Set `COROUTINES_ROOT` to use another checkout.
+- `python3 scripts/verify-compatibility.py --help` lists options for running
+  upstream fixtures against Kotlin 2.5.0 and kotlinx-atomicfu 0.33.0.

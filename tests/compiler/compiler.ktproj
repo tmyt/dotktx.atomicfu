@@ -1,0 +1,12 @@
+<Project Sdk="DotKt.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>MainKt</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
+    <PackageReference Include="DotKtX.AtomicFU.Compiler" Version="[0.9.24-experimental.5]"
+                      PrivateAssets="all" Condition="'$(CompilerReference)' == 'direct'" />
+    <PackageReference Include="AtomicFU.Tests.Indirect" Version="[1.0.0-test]" Condition="'$(CompilerReference)' == 'indirect'" />
+  </ItemGroup>
+</Project>
