@@ -20,4 +20,12 @@ without publishing. The release workflow publishes to NuGet.org and uploads
 the verified, repository-signed packages downloaded from the public feed.
 It does not create a GitHub Release.
 
+## Release order and retries
+
+Before tagging, confirm the required DotKt packages, including the pinned stdlib, are on NuGet.org.
+
+After a partial upload, wait for the accepted versions to be indexed, then
+use **Re-run failed jobs** on the original run. Do not dispatch again or
+rebuild: the publish job must reuse the original `unsigned-nupkgs` artifact.
+
 [policy]: https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#github-actions-setup
