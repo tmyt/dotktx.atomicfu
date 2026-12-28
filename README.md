@@ -41,9 +41,11 @@ and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 being compiled. It uses the AtomicFU front-end checks from Kotlin 2.5.0 and
 adapts the JVM and Native IR transformations to CLR fields and array elements.
 
-Build the packages with `bash scripts/pack.sh` and add `artifacts/packages/`
-as a local NuGet source. Keep the runtime reference and add the compiler
-package directly to each `.ktproj` where you want lowering.
+Keep the runtime reference and add the compiler package directly to each
+`.ktproj` where you want lowering. The plugin is versioned separately.
+Enable prerelease versions when searching NuGet.org. For an unpublished
+version, run `bash scripts/pack.sh` and add `artifacts/packages/` as a
+local NuGet source.
 
 ```xml
 <ItemGroup>
