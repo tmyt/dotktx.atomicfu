@@ -41,9 +41,10 @@ and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 being compiled. It uses the AtomicFU front-end checks from Kotlin 2.5.0 and
 adapts the JVM and Native IR transformations to CLR fields and array elements.
 
-The plugin version is `0.9.24+2.5.0`. The suffix identifies the Kotlin
-compiler version whose IR APIs the plugin uses. NuGet restores it as
-`0.9.24`. Keep the runtime reference and add the compiler package directly
+The plugin has its own release version. In `0.1.0+0.33.0-kotlin-2.5.0`,
+`0.1.0` is the version NuGet restores. The build metadata identifies
+kotlinx-atomicfu `0.33.0` and Kotlin `2.5.0`, whose IR APIs the plugin uses.
+Keep the runtime reference and add the compiler package directly
 to each `.ktproj` where you want lowering. For a local build, run
 `bash scripts/pack.sh` and add `artifacts/packages/` as a NuGet source.
 
@@ -51,7 +52,7 @@ to each `.ktproj` where you want lowering. For a local build, run
 <ItemGroup>
   <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
   <PackageReference Include="DotKtX.AtomicFU.Compiler"
-                    Version="[0.9.24]" PrivateAssets="all" />
+                    Version="[0.1.0]" PrivateAssets="all" />
 </ItemGroup>
 ```
 

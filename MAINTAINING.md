@@ -22,11 +22,14 @@ and push the matching tag on the release commit. Omit any `+` build metadata.
 | `v<version>` | `DotKtX.AtomicFU` | `src/DotKtX.AtomicFU/DotKtX.AtomicFU.ktproj` |
 | `compiler-v<version>` | `DotKtX.AtomicFU.Compiler` | `src/DotKtX.AtomicFU.Compiler/DotKtX.AtomicFU.Compiler.nuspec` |
 
-The compiler package uses the Kotlin compiler version from DotKt.Toolchain
-as build metadata. For `0.9.24+2.5.0`, use `compiler-v0.9.24` and reference
-`[0.9.24]` in consumers. The runtime tracks kotlinx-atomicfu separately
-as `0.9.24+0.33.0`. NuGet ignores build metadata for package identity, so
-each new release of a package needs a new version before the `+`.
+The compiler package uses `<plugin>+<atomicfu>-kotlin-<kotlin>`. The build
+metadata records the upstream kotlinx-atomicfu version and the Kotlin
+compiler version bundled with DotKt.Toolchain. For `0.1.0+0.33.0-kotlin-2.5.0`,
+use `compiler-v0.1.0` and reference `[0.1.0]` in consumers. The runtime is
+versioned independently as `0.9.24+0.33.0`.
+
+NuGet ignores build metadata for package identity. Bump the plugin version
+before the `+` for each release, even when only an upstream version changes.
 
 Keep the README, compiler test fixtures and integration scripts in sync
 with the nuspec. To dispatch manually, select a matching tag. A branch

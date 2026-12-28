@@ -68,7 +68,7 @@ def jvm_build(folder, dependency=None):
 def clr_build(folder, mode, dependency=None, library=False, friend=False, diagnostics=True):
     tfm = "net10.0" if folder.name.endswith("_net10") else "net8.0"
     project = folder / (folder.name + ".ktproj")
-    plugin = '<PackageReference Include="DotKtX.AtomicFU.Compiler" Version="[0.9.24]" PrivateAssets="all" />'
+    plugin = '<PackageReference Include="DotKtX.AtomicFU.Compiler" Version="[0.1.0]" PrivateAssets="all" />'
     reference = f'<ProjectReference Include="{escape(str(dependency))}/{dependency.name}.ktproj" />' if dependency else ""
     kotc_options = "-Xreport-all-warnings"
     if friend:
