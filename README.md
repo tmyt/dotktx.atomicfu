@@ -7,7 +7,8 @@ consuming project.
 
 ## Runtime
 
-Reference the runtime in your `.ktproj` to use the `kotlinx.atomicfu` API.
+Reference the runtime from NuGet.org in your `.ktproj` to use the
+`kotlinx.atomicfu` API.
 
 ```xml
 <ItemGroup>
@@ -53,9 +54,12 @@ package directly to each `.ktproj` where you want lowering.
 ```
 
 The build loads the plugin JAR into `kotc` only for a direct reference.
-A transitive dependency leaves the plugin disabled. A consuming application
-cannot rewrite an already compiled library. Enable the plugin when building
-the library itself. To disable it, remove the compiler reference and rebuild.
+`PrivateAssets="all"` keeps the compiler package out of downstream dependencies.
+For example, if only DotKtX.Coroutines references the plugin, applications
+use its optimized DLL without enabling AtomicFU diagnostics or lowering
+in their own code. Adding the plugin to an application cannot rewrite a
+prebuilt library. To disable the plugin, remove the compiler reference from
+the project that uses it and rebuild.
 
 ### CLR lowering
 
