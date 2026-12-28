@@ -35,23 +35,23 @@ and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 `clrMain` into a single `DotKtX.AtomicFU.dll`. The package version is
 `0.9.24+0.33.0`. NuGet uses `0.9.24` for restore.
 
-## Opt in to the experimental compiler plugin
+## Opt in to the compiler plugin
 
 `DotKtX.AtomicFU.Compiler` rewrites eligible atomic operations in the project
 being compiled. It uses the AtomicFU front-end checks from Kotlin 2.5.0 and
 adapts the JVM and Native IR transformations to CLR fields and array elements.
 
-Keep the runtime reference and add the compiler package directly to each
-`.ktproj` where you want lowering. The plugin is versioned separately.
-Enable prerelease versions when searching NuGet.org. For an unpublished
-version, run `bash scripts/pack.sh` and add `artifacts/packages/` as a
-local NuGet source.
+The plugin version is `0.9.24+2.5.0`. The suffix identifies the Kotlin
+compiler version whose IR APIs the plugin uses. NuGet restores it as
+`0.9.24`. Keep the runtime reference and add the compiler package directly
+to each `.ktproj` where you want lowering. For a local build, run
+`bash scripts/pack.sh` and add `artifacts/packages/` as a NuGet source.
 
 ```xml
 <ItemGroup>
   <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
   <PackageReference Include="DotKtX.AtomicFU.Compiler"
-                    Version="[0.9.24-experimental.5]" PrivateAssets="all" />
+                    Version="[0.9.24]" PrivateAssets="all" />
 </ItemGroup>
 ```
 

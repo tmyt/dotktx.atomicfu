@@ -22,10 +22,15 @@ and push the matching tag on the release commit. Omit any `+` build metadata.
 | `v<version>` | `DotKtX.AtomicFU` | `src/DotKtX.AtomicFU/DotKtX.AtomicFU.ktproj` |
 | `compiler-v<version>` | `DotKtX.AtomicFU.Compiler` | `src/DotKtX.AtomicFU.Compiler/DotKtX.AtomicFU.Compiler.nuspec` |
 
-For example, `compiler-v0.9.24-experimental.5` publishes only the plugin.
-Keep its version in the README, compiler test fixtures and integration
-scripts in sync with the nuspec. To dispatch manually, select a matching
-tag. A branch dispatch cannot publish.
+The compiler package uses the Kotlin compiler version from DotKt.Toolchain
+as build metadata. For `0.9.24+2.5.0`, use `compiler-v0.9.24` and reference
+`[0.9.24]` in consumers. The runtime tracks kotlinx-atomicfu separately
+as `0.9.24+0.33.0`. NuGet ignores build metadata for package identity, so
+each new release of a package needs a new version before the `+`.
+
+Keep the README, compiler test fixtures and integration scripts in sync
+with the nuspec. To dispatch manually, select a matching tag. A branch
+dispatch cannot publish.
 
 Pull requests build and test both packages without publishing. Tag builds
 run the same checks and pass only the selected package to the publish job.

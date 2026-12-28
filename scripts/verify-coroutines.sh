@@ -12,7 +12,7 @@ cp -R tests/coroutines "$work/tests/segments"
 project="$work/src/DotKtX.Coroutines/DotKtX.Coroutines.ktproj"
 smoke="$work/tests/smoke/smoke.ktproj"
 # Keep the SDK, output layout and package sources of this repository.
-sed -i '/<PackageReference Include="DotKtX.AtomicFU"/c\    <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />\n    <PackageReference Include="DotKtX.AtomicFU.Compiler" Version="[0.9.24-experimental.5]" PrivateAssets="all" />' "$project"
+sed -i '/<PackageReference Include="DotKtX.AtomicFU"/c\    <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />\n    <PackageReference Include="DotKtX.AtomicFU.Compiler" Version="[0.9.24]" PrivateAssets="all" />' "$project"
 bash scripts/pack.sh "$@"
 packages=$(dotnet msbuild src/DotKtX.AtomicFU/DotKtX.AtomicFU.ktproj -getProperty:NuGetPackageRoot)
 options=(-p:RestorePackagesPath="$work/packages" -p:RestoreFallbackFolders="$packages" -p:CoroutinesProject="$project")
