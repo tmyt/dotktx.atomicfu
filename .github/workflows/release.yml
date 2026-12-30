@@ -30,6 +30,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Use the pinned GitHub release packages
+        if: github.event_name != 'pull_request'
+        uses: tmyt/dotkt/.github/actions/release-feed@32e546d07cb17e42eff8b21754a926e0e0b777f6
       - name: Verify
         run: bash scripts/verify.sh
       - name: Pack
@@ -55,7 +58,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - uses: tmyt/dotkt/.github/actions/publish-nuget@4cbf18232031ed37241460509e3b90165176fcf7
+      - uses: tmyt/dotkt/.github/actions/publish-nuget@32e546d07cb17e42eff8b21754a926e0e0b777f6
         with:
           nuget-user: ${{ vars.NUGET_USER }}
           packages: DotKtX.AtomicFU
+
+  release:
+    needs: publish
+    permissions:
+      contents: write
+    uses: tmyt/dotkt/.github/workflows/release-assets.yml@32e546d07cb17e42eff8b21754a926e0e0b777f6

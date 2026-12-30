@@ -16,16 +16,13 @@ For a future release, use a new, unpublished package version and tag the
 release commit with `v` followed by the NuGet package version, omitting
 any `+` build metadata. Pushing that tag starts publication; to dispatch
 manually, select the tag rather than a branch. Pull requests verify and pack
-without publishing. The release workflow publishes to NuGet.org and uploads
-the verified, repository-signed packages downloaded from the public feed.
-It does not create a GitHub Release.
+without publishing. The release workflow attaches the original packages to GitHub after NuGet.org accepts them.
 
 ## Release order and retries
 
-Before tagging, confirm the required DotKt packages, including the pinned stdlib, are on NuGet.org.
+Use the pinned DotKt GitHub Release. Tag builds use the pinned GitHub Release assets without waiting for NuGet indexing.
 
-After a partial upload, wait for the accepted versions to be indexed, then
-use **Re-run failed jobs** on the original run. Do not dispatch again or
+After a partial upload, use **Re-run failed jobs** on the original run. Do not dispatch again or
 rebuild: the publish job must reuse the original `unsigned-nupkgs` artifact.
 
 [policy]: https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing#github-actions-setup
