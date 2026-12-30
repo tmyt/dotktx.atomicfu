@@ -34,8 +34,8 @@ jobs:
         uses: tmyt/dotkt/.github/actions/release-feed@f40af51e693ae1c08f2accf10c1eeb66ccda0987
       - name: Verify
         run: bash scripts/verify.sh
-      - name: Pack
-        run: bash scripts/pack.sh
+      - name: Pack the verified Release build
+        run: bash scripts/pack.sh --no-build --no-restore
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-nupkgs
