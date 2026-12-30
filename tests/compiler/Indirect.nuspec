@@ -1,0 +1,12 @@
+<package>
+  <metadata>
+    <id>AtomicFU.Tests.Indirect</id>
+    <version>1.0.0-test</version>
+    <authors>DotKtX</authors>
+    <description>Tests an indirect dependency on the compiler plugin.</description>
+    <dependencies>
+      <dependency id="DotKtX.AtomicFU.Compiler" version="[0.1.0]" />
+    </dependencies>
+  </metadata>
+  <files />
+</package>
