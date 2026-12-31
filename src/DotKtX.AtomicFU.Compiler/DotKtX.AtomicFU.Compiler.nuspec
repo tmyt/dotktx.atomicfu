@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>DotKtX.AtomicFU.Compiler</id>
+    <version>0.1.0+0.33.0-kotlin-2.5.0</version>
+    <authors>yutaka,JetBrains</authors>
+    <copyright>Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming Language contributors.</copyright>
+    <description>Opt-in AtomicFU diagnostics and IR lowering for DotKt 0.9.44 on the CLR.</description>
+    <repository type="git" url="$RepositoryUrl$" commit="$RepositoryCommit$" />
+    <license type="expression">Apache-2.0</license>
+    <readme>README.md</readme>
+  </metadata>
+  <files>
+    <file src="../../artifacts/compiler/DotKtX.AtomicFU.Compiler.jar" target="tools" />
+    <file src="DotKtX.AtomicFU.Compiler.targets" target="build" />
+    <file src="../../LICENSE.txt" target="/" />
+    <file src="../../NOTICE.txt" target="/" />
+    <file src="../../README.md" target="/" />
+  </files>
+</package>

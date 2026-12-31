@@ -1,0 +1,8 @@
+<Project>
+  <!-- A nuspec dependency can import build assets even without a direct PackageReference. -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.ktproj' and '@(PackageReference->WithMetadataValue('Identity', 'DotKtX.AtomicFU.Compiler'))' != ''">
+    <DotKtCompilerPlugin Include="$(MSBuildThisFileDirectory)../tools/DotKtX.AtomicFU.Compiler.jar" />
+    <DotKtCompilerPluginOption Include="dotktx.atomicfu:diagnostics" Value="false"
+        Condition="'$(DotKtAtomicFuDiagnostics)' == 'false'" />
+  </ItemGroup>
+</Project>

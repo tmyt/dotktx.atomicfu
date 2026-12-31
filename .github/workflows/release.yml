@@ -2,7 +2,7 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'compiler-v*']
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   pack:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      github.event_name == 'pull_request' ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      startsWith(github.ref, 'refs/tags/compiler-v')
     runs-on: ubuntu-latest
     env:
       RepositoryCommit: ${{ github.sha }}
@@ -32,18 +35,31 @@ jobs:
           java-version: '21'
       - name: Use the pinned GitHub release packages
         uses: tmyt/dotkt/.github/actions/release-feed@f40af51e693ae1c08f2accf10c1eeb66ccda0987
-      - name: Verify
+      - name: Verify the runtime
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
         run: bash scripts/verify.sh
-      - name: Pack the verified Release build
-        run: bash scripts/pack.sh --no-build --no-restore
+      - name: Pack the verified runtime
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash scripts/pack.sh --runtime-only --no-build --no-restore
+      - name: Pack the compiler plugin
+        if: startsWith(github.ref, 'refs/tags/compiler-v')
+        run: bash scripts/pack.sh --compiler-only
+      - name: Pack and verify compiler activation and generated IL
+        if: github.event_name == 'pull_request'
+        run: |
+          dotnet tool install ilspycmd --version 10.1.0.8386 --tool-path "$RUNNER_TEMP/ilspy"
+          PATH="$RUNNER_TEMP/ilspy:$PATH" bash scripts/verify-compiler.sh --no-build --no-restore
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-nupkgs
           path: artifacts/packages/*.nupkg
+          compression-level: 0
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/compiler-v'))
     needs: pack
     runs-on: ubuntu-latest
     environment: release
@@ -57,7 +73,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - uses: tmyt/dotkt/.github/actions/publish-nuget@f40af51e693ae1c08f2accf10c1eeb66ccda0987
+      - name: Publish the compiler plugin
+        if: startsWith(github.ref, 'refs/tags/compiler-v')
+        uses: tmyt/dotkt/.github/actions/publish-nuget@f40af51e693ae1c08f2accf10c1eeb66ccda0987
+        with:
+          nuget-user: ${{ vars.NUGET_USER }}
+          packages: DotKtX.AtomicFU.Compiler
+          tag-prefix: compiler-v
+      - name: Publish the runtime
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tmyt/dotkt/.github/actions/publish-nuget@f40af51e693ae1c08f2accf10c1eeb66ccda0987
         with:
           nuget-user: ${{ vars.NUGET_USER }}
           packages: DotKtX.AtomicFU
