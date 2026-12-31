@@ -1,7 +1,7 @@
 # DotKtX.AtomicFU
 
 DotKtX.AtomicFU brings [kotlinx-atomicfu](https://github.com/Kotlin/kotlinx-atomicfu)
-0.33.0 to Kotlin on the CLR. The runtime targets `net8.0` and uses DotKt 0.9.44.
+0.33.0 to Kotlin on the CLR. The runtime targets `net8.0` and uses DotKt 0.9.45.
 Use the same version of the DotKt SDK, toolchain and standard library in the
 consuming project.
 
@@ -12,7 +12,7 @@ Reference the runtime from NuGet.org in your `.ktproj` to use the
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
+  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.25]" />
 </ItemGroup>
 ```
 
@@ -33,7 +33,7 @@ By default, atomic properties hold wrappers backed by
 delegated properties, no-op tracing, monitor-based locks, `SynchronousMutex`
 and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 `clrMain` into a single `DotKtX.AtomicFU.dll`. The package version is
-`0.9.24+0.33.0`. NuGet uses `0.9.24` for restore.
+`0.9.25+0.33.0`. NuGet uses `0.9.25` for restore.
 
 ## Opt in to the compiler plugin
 
@@ -50,7 +50,7 @@ to each `.ktproj` where you want lowering. For a local build, run
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.24]" />
+  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.25]" />
   <PackageReference Include="DotKtX.AtomicFU.Compiler"
                     Version="[0.1.0]" PrivateAssets="all" />
 </ItemGroup>
@@ -169,7 +169,7 @@ depend on scheduling and contention.
 ## Build and test
 
 Use .NET SDK 10 or later, the .NET 10 runtime for DotKt, the .NET 8 runtime
-for the test executables and JDK 21 or later. NuGet.org supplies DotKt 0.9.44.
+for the test executables and JDK 21 or later. NuGet.org supplies DotKt 0.9.45.
 
 ```bash
 bash scripts/build.sh

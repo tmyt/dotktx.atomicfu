@@ -7,6 +7,6 @@
     <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts/bin/$(MSBuildProjectName)/</BaseOutputPath>
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages/</PackageOutputPath>
-    <AtomicFURuntimeVersion>0.9.25-rc2</AtomicFURuntimeVersion>
+    <AtomicFURuntimeVersion>0.9.25</AtomicFURuntimeVersion>
   </PropertyGroup>
 </Project>
