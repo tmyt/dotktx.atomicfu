@@ -29,7 +29,8 @@ require_il() {
 
 for mode in none direct indirect; do
     options=(-p:CompilerReference="$mode" -p:RestorePackagesPath="$cache")
-    dotnet restore "$project" "${options[@]}" -s "$PWD/artifacts/packages" -s "$logs"
+    # Isolate these local packages from the release runner's source mappings.
+    dotnet restore "$project" "${options[@]}" --configfile tests/compiler/local-feed.config
     if [[ $mode == direct ]]; then
         # This project deliberately uses escaped wrappers and a public atomic.
         if dotnet build "$project" "${options[@]}" --no-restore -c Release -v:q > "$logs/diagnostics.log" 2>&1; then
