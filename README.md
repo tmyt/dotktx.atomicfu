@@ -2,8 +2,9 @@
 
 DotKtX.AtomicFU brings [kotlinx-atomicfu](https://github.com/Kotlin/kotlinx-atomicfu)
 0.33.0 to Kotlin on the CLR. The runtime targets `net8.0` and uses DotKt 0.9.45.
-Use the same version of the DotKt SDK, toolchain and standard library in the
-consuming project.
+The published `0.9.25` runtime pins `DotKt.Stdlib` to `0.9.45`. Packages built
+from this source specify a minimum instead. That does not guarantee binary
+compatibility between 0.9.x releases.
 
 ## Runtime
 
