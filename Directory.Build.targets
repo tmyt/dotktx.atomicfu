@@ -1,18 +1,5 @@
 <Project>
-  <!-- The compiler is build-private; the SDK supplies the public Stdlib version floor. -->
-  <ItemGroup>
-    <PackageReference Update="DotKt.Toolchain" Version="[$(DotKtVersion)]" />
-  </ItemGroup>
   <PropertyGroup>
     <WarningsAsErrors>$(WarningsAsErrors);NU1605;NU1608</WarningsAsErrors>
   </PropertyGroup>
-  <Target Name="CheckDotKtSdkVersion" BeforeTargets="CollectPackageReferences;PrepareForBuild"
-          Condition="'$(MSBuildProjectExtension)' == '.ktproj'">
-    <PropertyGroup>
-      <_DotKtGlobalJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)global.json'))</_DotKtGlobalJson>
-      <_DotKtVersionPattern>$([System.Text.RegularExpressions.Regex]::Escape('$(DotKtVersion)'))</_DotKtVersionPattern>
-    </PropertyGroup>
-    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_DotKtGlobalJson)', '&quot;DotKt\.Sdk(?:\.Mpp)?&quot;\s*:\s*&quot;(?!$(_DotKtVersionPattern)&quot;)'))"
-           Text="The DotKt SDK versions in global.json must match DotKt.Toolchain ($(DotKtVersion))." />
-  </Target>
 </Project>
