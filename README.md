@@ -1,10 +1,9 @@
 # DotKtX.AtomicFU
 
 DotKtX.AtomicFU brings [kotlinx-atomicfu](https://github.com/Kotlin/kotlinx-atomicfu)
-0.33.0 to Kotlin on the CLR. The runtime targets `net8.0` and uses DotKt 0.9.45.
-The published `0.9.25` runtime pins `DotKt.Stdlib` to `0.9.45`. Packages built
-from this source specify a minimum instead. That does not guarantee binary
-compatibility between 0.9.x releases.
+0.33.0 to Kotlin on the CLR. The runtime targets `net8.0`.
+Starting with 0.9.26, the package requires `DotKt.Stdlib` 0.10.0 or newer
+and can be consumed by compatible DotKt SDKs without a rebuild.
 
 ## Runtime
 
@@ -13,7 +12,7 @@ Reference the runtime from NuGet.org in your `.ktproj` to use the
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.25]" />
+  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.26]" />
 </ItemGroup>
 ```
 
@@ -34,7 +33,7 @@ By default, atomic properties hold wrappers backed by
 delegated properties, no-op tracing, monitor-based locks, `SynchronousMutex`
 and thread parking. The `DotKt.Sdk.Mpp` project compiles `commonMain` and
 `clrMain` into a single `DotKtX.AtomicFU.dll`. The package version is
-`0.9.25+0.33.0`. NuGet uses `0.9.25` for restore.
+`0.9.26+0.33.0`. NuGet uses `0.9.26` for restore.
 
 ## Opt in to the compiler plugin
 
@@ -51,7 +50,7 @@ to each `.ktproj` where you want lowering. For a local build, run
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.25]" />
+  <PackageReference Include="DotKtX.AtomicFU" Version="[0.9.26]" />
   <PackageReference Include="DotKtX.AtomicFU.Compiler"
                     Version="[0.1.0]" PrivateAssets="all" />
 </ItemGroup>
@@ -170,7 +169,7 @@ depend on scheduling and contention.
 ## Build and test
 
 Use .NET SDK 10 or later, the .NET 10 runtime for DotKt, the .NET 8 runtime
-for the test executables and JDK 21 or later. NuGet.org supplies DotKt 0.9.45.
+for the test executables and JDK 21 or later. NuGet.org supplies the DotKt build dependencies.
 
 ```bash
 bash scripts/build.sh
